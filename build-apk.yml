@@ -1,49 +1,38 @@
-name: Build PhotoPills Studio Android APK
-
+name: Build Photomeris APK
 on:
   push:
-    branches: [ main, master ]
   workflow_dispatch:
-
 jobs:
   build-apk:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: 20
-
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
+          node-version: "22"
+      - uses: actions/setup-java@v5
         with:
-          distribution: temurin
-          java-version: 17
-
-      - name: Prepare Web Assets and Capacitor Android Project
+          distribution: "temurin"
+          java-version: "21"
+      - name: Prepare Capacitor Android Project
         run: |
           mkdir -p www
           cp index.html www/index.html
-          npm init -y
+          [ -f manifest.json ] && cp manifest.json www/manifest.json || true
+          [ ! -f package.json ] && npm init -y || true
           npm install @capacitor/core @capacitor/cli @capacitor/android
-          npx cap init "PhotoPills Studio" "com.photopills.studio" --web-dir=www
-          npx cap add android
-
-      - name: Add GPS and Camera AR Permissions to AndroidManifest
+          [ ! -f capacitor.config.json ] && npx cap init "Photomeris" "com.photomeris.app" --web-dir www || true
+          [ ! -d android ] && npx cap add android || true
+          npx cap sync android
+      - name: Add GPS and Camera AR Permissions
         run: |
-          node -e 'const fs=require("fs");const p="android/app/src/main/AndroidManifest.xml";let s=fs.readFileSync(p,"utf8");const perms="    <uses-permission android:name=\"android.permission.ACCESS_FINE_LOCATION\" />\n    <uses-permission android:name=\"android.permission.ACCESS_COARSE_LOCATION\" />\n    <uses-permission android:name=\"android.permission.CAMERA\" />\n";if(!s.includes("ACCESS_FINE_LOCATION")){s=s.replace("<application",perms+"    <application");fs.writeFileSync(p,s);}'
-
+          node -e 'const fs=require("fs");const f="android/app/src/main/AndroidManifest.xml";let x=fs.readFileSync(f,"utf8");const p=["INTERNET","ACCESS_FINE_LOCATION","ACCESS_COARSE_LOCATION","CAMERA"].map(n=>"android.permission."+n).filter(n=>!x.includes(n)).map(n=>`    <uses-permission android:name="${n}" />`).join("\n");if(p){fs.writeFileSync(f,x.replace("<application",p+"\n    <application"));}'
       - name: Compile Android Debug APK
+        working-directory: android
         run: |
-          cd android
           chmod +x gradlew
           ./gradlew assembleDebug
-
-      - name: Upload Downloadable APK Artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: PhotoPills-Studio-APK
+          name: Photomeris-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
